@@ -1,0 +1,11 @@
+{
+  "name": "SongSet - Offline Songbook",
+  "short_name": "SongSet",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#11151a",
+  "theme_color": "#15191f",
+  "description": "An offline-first visual songbook and setlist app."
+}
