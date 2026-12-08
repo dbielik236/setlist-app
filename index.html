@@ -39,6 +39,49 @@ label.filebtn{display:inline-flex;align-items:center;justify-content:center;padd
 .perfcontrols{transition:opacity .2s}.perfcontrols.dim{opacity:.13}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#e8eef5;color:#10151a;padding:10px 15px;border-radius:20px;z-index:50;font-size:13px;display:none;max-width:90%;text-align:center}
 @media (min-width:700px){.thumb{height:190px}}
+
+/* Performance header - high visibility */
+.perfhead {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 18px !important;
+  background: #000000 !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+  font-size: 22px !important;
+}
+
+#perfnotes {
+  color: #ffffff !important;
+  font-size: 23px !important;
+  font-weight: 700 !important;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#perfprogress {
+  color: #ffffff !important;
+  font-size: 22px !important;
+  font-weight: 700 !important;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#perftitle {
+  color: #ffffff !important;
+  font-size: 20px !important;
+  font-weight: 600 !important;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>
 </head>
 <body>
@@ -80,9 +123,10 @@ label.filebtn{display:inline-flex;align-items:center;justify-content:center;padd
 </main>
 <div id="modalback" class="modalback hidden"><div class="modal"><h2 id="modtitle">Song details</h2><div class="stack"><label class="small muted">Song title<input id="songtitle" type="text" placeholder="e.g. Fire and Rain"></label><label class="small muted">Artist<input id="songartist" type="text" placeholder="e.g. James Taylor"></label><div class="toolbar"><button id="cancelmodal">Cancel</button><button class="primary" id="savemodal">Save</button></div></div></div></div>
 <div id="perform" class="hidden">
- <div class="perfhead" id="perfhead">
-  <span id="perftitle">Up next: —</span>
-  <span id="perfprogress">1 / 1</span>
+<div class="perfhead" id="perfhead">
+  <span id="perfnotes"></span>
+  <span id="perfprogress">Song: 1/1</span>
+  <span id="perftitle">Up Next: —</span>
 </div>
 
 
@@ -506,32 +550,43 @@ function currentSongs(){
 }
 
 function renderPerformance(){
-  const arr=currentSongs();
-  const s=arr[activeIndex];
+  const arr = currentSongs();
+  const s = arr[activeIndex];
 
   if(!s){
     exitPerformance();
     return;
   }
 
-  $('sheet').src=s.image;
-  $('sheet').alt=s.title;
+  // Display current song sheet
+  $('sheet').src = s.image;
+  $('sheet').alt = s.title;
 
-  const upcoming=arr[activeIndex+1];
+  // Get notes for this specific song occurrence in this setlist
+  const note = activeList.songNotes &&
+               activeList.songNotes[activeIndex]
+               ? activeList.songNotes[activeIndex].trim()
+               : '';
 
-  $('perftitle').textContent=
-    'Up next: '+(upcoming?upcoming.title:'End of setlist');
+  $('perfnotes').textContent = note;
 
-  $('perfprogress').textContent=
-    (activeIndex+1)+' / '+arr.length;
+  // Display next song
+  const upcoming = arr[activeIndex + 1];
 
-  $('counter').textContent=
-    (activeIndex+1)+' of '+arr.length;
+  $('perftitle').textContent =
+    'Up Next: ' + (upcoming ? upcoming.title : 'End of Setlist');
 
-  $('prev').disabled=activeIndex===0;
+  // Display song count
+  $('perfprogress').textContent =
+    'Song: ' + (activeIndex + 1) + '/' + arr.length;
 
-  $('next').textContent=
-    activeIndex===arr.length-1?'Finish':'Next →';
+  $('counter').textContent =
+    (activeIndex + 1) + ' of ' + arr.length;
+
+  $('prev').disabled = activeIndex === 0;
+
+  $('next').textContent =
+    activeIndex === arr.length - 1 ? 'Finish' : 'Next →';
 }
 
 function nextSong(){
