@@ -199,8 +199,27 @@ function uid(){
 async function refresh(){
   songs=await all('songs');
   lists=await all('lists');
+
+  // Give existing or newly created setlists an order if they don't have one
+  let nextOrder=lists.reduce(
+    (max,l)=>Math.max(max,Number.isFinite(l.order)?l.order:-1),
+    -1
+  )+1;
+
+  for(const l of lists){
+    if(!Number.isFinite(l.order)){
+      l.order=nextOrder++;
+      await put('lists',l);
+    }
+  }
+
+  // Display setlists in their saved order
+  lists.sort((a,b)=>a.order-b.order);
+
   songs.sort((a,b)=>a.title.localeCompare(b.title));
+
   $('count').textContent=songs.length+' song'+(songs.length===1?'':'s');
+
   renderLibrary();
   renderLists();
 }
@@ -368,6 +387,26 @@ async function quickAdd(songId){
 
 const expandedLists = new Set();
 
+async function moveSetlist(id,direction){
+  const index=lists.findIndex(l=>l.id===id);
+  const newIndex=index+direction;
+
+  if(index<0||newIndex<0||newIndex>=lists.length)return;
+
+  const current=lists[index];
+  const other=lists[newIndex];
+
+  // Swap their saved positions
+  const temp=current.order;
+  current.order=other.order;
+  other.order=temp;
+
+  await put('lists',current);
+  await put('lists',other);
+
+  await refresh();
+}
+
 
 function renderLists(){
   const root=$('setlistarea');
@@ -378,13 +417,15 @@ function renderLists(){
     return;
   }
 
-  for(const l of lists){
+  for(let listIndex=0;listIndex<lists.length;listIndex++){
+    const l=lists[listIndex];
     ensureSongNotes(l);
 
     const expanded=expandedLists.has(l.id);
 
     const panel=document.createElement('div');
     panel.className='panel stack';
+    panel.style.marginBottom='12px';
 
     const head=document.createElement('div');
     head.className='row between';
@@ -449,10 +490,27 @@ function renderLists(){
       actions.append(rename,duplicate,remove);
     }
 
+    // Move setlist up
+    const up=document.createElement('button');
+    up.className='iconbtn';
+    up.textContent='↑';
+    up.title='Move setlist up';
+    up.disabled=listIndex===0;
+    up.onclick=()=>moveSetlist(l.id,-1);
+
+    // Move setlist down
+    const down=document.createElement('button');
+    down.className='iconbtn';
+    down.textContent='↓';
+    down.title='Move setlist down';
+    down.disabled=listIndex===lists.length-1;
+    down.onclick=()=>moveSetlist(l.id,1);
+
+    // Expand or collapse
     const toggle=document.createElement('button');
     toggle.className='iconbtn';
     toggle.textContent=expanded?'⌃':'⌄';
-    toggle.setAttribute('aria-label',expanded?'Collapse setlist':'Expand setlist');
+    toggle.title=expanded?'Collapse setlist':'Expand setlist';
     toggle.onclick=()=>{
       if(expanded){
         expandedLists.delete(l.id);
@@ -462,7 +520,7 @@ function renderLists(){
       renderLists();
     };
 
-    actions.append(toggle);
+    actions.append(up,down,toggle);
     panel.append(actions);
 
     if(expanded){
@@ -501,24 +559,24 @@ function renderLists(){
 
         nm.append(st,note);
 
-        const up=document.createElement('button');
-        up.className='iconbtn';
-        up.textContent='↑';
-        up.disabled=i===0;
-        up.onclick=()=>moveSong(l,i,-1);
+        const songUp=document.createElement('button');
+        songUp.className='iconbtn';
+        songUp.textContent='↑';
+        songUp.disabled=i===0;
+        songUp.onclick=()=>moveSong(l,i,-1);
 
-        const down=document.createElement('button');
-        down.className='iconbtn';
-        down.textContent='↓';
-        down.disabled=i===l.songIds.length-1;
-        down.onclick=()=>moveSong(l,i,1);
+        const songDown=document.createElement('button');
+        songDown.className='iconbtn';
+        songDown.textContent='↓';
+        songDown.disabled=i===l.songIds.length-1;
+        songDown.onclick=()=>moveSong(l,i,1);
 
         const delb=document.createElement('button');
         delb.className='iconbtn danger';
         delb.textContent='×';
         delb.onclick=()=>removeSong(l,i);
 
-        row.append(num,nm,up,down,delb);
+        row.append(num,nm,songUp,songDown,delb);
         entries.append(row);
       });
 
@@ -545,6 +603,7 @@ function renderLists(){
     root.append(panel);
   }
 }
+
 
 
 async function moveSong(l,i,d){
