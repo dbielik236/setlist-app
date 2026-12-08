@@ -366,6 +366,9 @@ async function quickAdd(songId){
   toast('Added to '+l.name);
 }
 
+const expandedLists = new Set();
+
+
 function renderLists(){
   const root=$('setlistarea');
   root.innerHTML='';
@@ -377,6 +380,8 @@ function renderLists(){
 
   for(const l of lists){
     ensureSongNotes(l);
+
+    const expanded=expandedLists.has(l.id);
 
     const panel=document.createElement('div');
     panel.className='panel stack';
@@ -392,6 +397,7 @@ function renderLists(){
     count.textContent=l.songIds.length+' songs';
 
     head.append(title,count);
+    panel.append(head);
 
     const actions=document.createElement('div');
     actions.className='toolbar';
@@ -402,120 +408,144 @@ function renderLists(){
     play.disabled=!l.songIds.length;
     play.onclick=()=>startPerformance(l.id);
 
-    const rename=document.createElement('button');
-    rename.textContent='Rename';
-    rename.onclick=async()=>{
-      const n=prompt('Setlist name:',l.name);
-      if(n&&n.trim()){
-        l.name=n.trim();
-        await put('lists',l);
-        await refresh();
-      }
-    };
+    actions.append(play);
 
-    const duplicate=document.createElement('button');
-    duplicate.textContent='Duplicate';
-    duplicate.onclick=async()=>{
-      await put('lists',{
-        ...l,
-        id:uid(),
-        name:l.name+' copy',
-        songIds:[...l.songIds],
-        songNotes:[...l.songNotes]
-      });
-      await refresh();
-    };
-
-    const remove=document.createElement('button');
-    remove.className='danger';
-    remove.textContent='Delete';
-    remove.onclick=async()=>{
-      if(confirm('Delete setlist "'+l.name+'"?')){
-        await del('lists',l.id);
-        await refresh();
-      }
-    };
-
-    actions.append(play,rename,duplicate,remove);
-    panel.append(head,actions);
-
-    const entries=document.createElement('div');
-
-    l.songIds.forEach((sid,i)=>{
-      const s=songs.find(x=>x.id===sid);
-      if(!s)return;
-
-      const row=document.createElement('div');
-      row.className='listitem';
-
-      const num=document.createElement('span');
-      num.className='num';
-      num.textContent=(i+1)+'.';
-
-      const nm=document.createElement('div');
-      nm.className='listname';
-
-      const st=document.createElement('strong');
-      st.textContent=s.title;
-
-      const note=document.createElement('input');
-      note.type='text';
-      note.placeholder='Notes (e.g. Round 1, Bonus Song)';
-      note.value=l.songNotes[i]||'';
-      note.style.marginTop='6px';
-      note.style.padding='8px 10px';
-      note.style.fontSize='13px';
-
-      note.onchange=async()=>{
-        ensureSongNotes(l);
-        l.songNotes[i]=note.value.trim();
-        await put('lists',l);
+    if(expanded){
+      const rename=document.createElement('button');
+      rename.textContent='Rename';
+      rename.onclick=async()=>{
+        const n=prompt('Setlist name:',l.name);
+        if(n&&n.trim()){
+          l.name=n.trim();
+          await put('lists',l);
+          await refresh();
+        }
       };
 
-      nm.append(st,note);
+      const duplicate=document.createElement('button');
+      duplicate.textContent='Duplicate';
+      duplicate.onclick=async()=>{
+        await put('lists',{
+          ...l,
+          id:uid(),
+          name:l.name+' copy',
+          songIds:[...l.songIds],
+          songNotes:[...l.songNotes]
+        });
+        await refresh();
+      };
 
-      const up=document.createElement('button');
-      up.className='iconbtn';
-      up.textContent='↑';
-      up.disabled=i===0;
-      up.onclick=()=>moveSong(l,i,-1);
+      const remove=document.createElement('button');
+      remove.className='danger';
+      remove.textContent='Delete';
+      remove.onclick=async()=>{
+        if(confirm('Delete setlist "'+l.name+'"?')){
+          await del('lists',l.id);
+          expandedLists.delete(l.id);
+          await refresh();
+        }
+      };
 
-      const down=document.createElement('button');
-      down.className='iconbtn';
-      down.textContent='↓';
-      down.disabled=i===l.songIds.length-1;
-      down.onclick=()=>moveSong(l,i,1);
+      actions.append(rename,duplicate,remove);
+    }
 
-      const delb=document.createElement('button');
-      delb.className='iconbtn danger';
-      delb.textContent='×';
-      delb.onclick=()=>removeSong(l,i);
-
-      row.append(num,nm,up,down,delb);
-      entries.append(row);
-    });
-
-    panel.append(entries);
-
-    const add=document.createElement('button');
-    add.textContent='＋ Add songs from library';
-    add.onclick=()=>{
-      const choices=songs.map((s,i)=>(i+1)+'. '+s.title).join('\n');
-      const n=prompt('Enter song number to add:\n'+choices);
-      const idx=Number(n)-1;
-
-      if(Number.isInteger(idx)&&songs[idx]){
-        ensureSongNotes(l);
-        l.songIds.push(songs[idx].id);
-        l.songNotes.push('');
-        put('lists',l).then(refresh);
+    const toggle=document.createElement('button');
+    toggle.className='iconbtn';
+    toggle.textContent=expanded?'⌃':'⌄';
+    toggle.setAttribute('aria-label',expanded?'Collapse setlist':'Expand setlist');
+    toggle.onclick=()=>{
+      if(expanded){
+        expandedLists.delete(l.id);
+      }else{
+        expandedLists.add(l.id);
       }
+      renderLists();
     };
 
-    panel.append(add);
+    actions.append(toggle);
+    panel.append(actions);
+
+    if(expanded){
+      const entries=document.createElement('div');
+
+      l.songIds.forEach((sid,i)=>{
+        const s=songs.find(x=>x.id===sid);
+        if(!s)return;
+
+        const row=document.createElement('div');
+        row.className='listitem';
+
+        const num=document.createElement('span');
+        num.className='num';
+        num.textContent=(i+1)+'.';
+
+        const nm=document.createElement('div');
+        nm.className='listname';
+
+        const st=document.createElement('strong');
+        st.textContent=s.title;
+
+        const note=document.createElement('input');
+        note.type='text';
+        note.placeholder='Notes (e.g. Round 1, Bonus Song)';
+        note.value=l.songNotes[i]||'';
+        note.style.marginTop='6px';
+        note.style.padding='8px 10px';
+        note.style.fontSize='13px';
+
+        note.onchange=async()=>{
+          ensureSongNotes(l);
+          l.songNotes[i]=note.value.trim();
+          await put('lists',l);
+        };
+
+        nm.append(st,note);
+
+        const up=document.createElement('button');
+        up.className='iconbtn';
+        up.textContent='↑';
+        up.disabled=i===0;
+        up.onclick=()=>moveSong(l,i,-1);
+
+        const down=document.createElement('button');
+        down.className='iconbtn';
+        down.textContent='↓';
+        down.disabled=i===l.songIds.length-1;
+        down.onclick=()=>moveSong(l,i,1);
+
+        const delb=document.createElement('button');
+        delb.className='iconbtn danger';
+        delb.textContent='×';
+        delb.onclick=()=>removeSong(l,i);
+
+        row.append(num,nm,up,down,delb);
+        entries.append(row);
+      });
+
+      panel.append(entries);
+
+      const add=document.createElement('button');
+      add.textContent='＋ Add songs from library';
+      add.onclick=()=>{
+        const choices=songs.map((s,i)=>(i+1)+'. '+s.title).join('\n');
+        const n=prompt('Enter song number to add:\n'+choices);
+        const idx=Number(n)-1;
+
+        if(Number.isInteger(idx)&&songs[idx]){
+          ensureSongNotes(l);
+          l.songIds.push(songs[idx].id);
+          l.songNotes.push('');
+          put('lists',l).then(refresh);
+        }
+      };
+
+      panel.append(add);
+    }
+
     root.append(panel);
   }
 }
+
 
 async function moveSong(l,i,d){
   ensureSongNotes(l);
