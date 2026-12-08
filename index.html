@@ -345,45 +345,143 @@ function ensureSongNotes(l){
   );
 }
 
-async function quickAdd(songId){
-  if(!lists.length){
-    const name=prompt('Create your first setlist. What should it be called?','Tonight');
-    if(!name)return;
 
-    const l={
-      id:uid(),
-      name:name.trim(),
-      songIds:[songId],
-      songNotes:[''],
-      updated:Date.now()
+function quickAdd(songId){
+  const song=songs.find(s=>s.id===songId);
+  if(!song)return;
+
+  const overlay=document.createElement('div');
+  overlay.style.cssText=`
+    position:fixed;
+    inset:0;
+    z-index:1000;
+    background:rgba(0,0,0,.75);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:16px;
+    box-sizing:border-box;
+  `;
+
+  const dialog=document.createElement('div');
+  dialog.style.cssText=`
+    background:var(--panel,#202830);
+    color:var(--text,#ffffff);
+    width:100%;
+    max-width:450px;
+    max-height:85vh;
+    display:flex;
+    flex-direction:column;
+    border-radius:12px;
+    padding:16px;
+    box-sizing:border-box;
+    gap:12px;
+  `;
+
+  const heading=document.createElement('strong');
+  heading.textContent='Add Song to Setlist';
+  heading.style.fontSize='18px';
+
+  const songTitle=document.createElement('div');
+  songTitle.textContent=song.title;
+  songTitle.style.cssText=`
+    font-weight:600;
+    padding:10px;
+    background:rgba(128,128,128,.12);
+    border-radius:8px;
+  `;
+
+  const instruction=document.createElement('div');
+  instruction.textContent='Choose a setlist:';
+  instruction.className='small muted';
+
+  const listArea=document.createElement('div');
+  listArea.style.cssText=`
+    overflow-y:auto;
+    flex:1;
+    min-height:0;
+    max-height:55vh;
+    border:1px solid var(--border,#444);
+    border-radius:8px;
+  `;
+
+  const footer=document.createElement('div');
+  footer.style.cssText=`
+    display:flex;
+    justify-content:flex-end;
+  `;
+
+  const cancel=document.createElement('button');
+  cancel.textContent='Cancel';
+  cancel.onclick=()=>overlay.remove();
+
+  for(const l of lists){
+    const row=document.createElement('button');
+    row.style.cssText=`
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      width:100%;
+      text-align:left;
+      padding:14px 12px;
+      border:0;
+      border-bottom:1px solid var(--border,#444);
+      border-radius:0;
+      background:transparent;
+      color:inherit;
+      cursor:pointer;
+    `;
+
+    const name=document.createElement('span');
+    name.textContent=l.name;
+
+    const count=document.createElement('span');
+    count.className='small muted';
+    count.textContent=l.songIds.length+' songs';
+
+    row.append(name,count);
+
+    row.onclick=async()=>{
+      ensureSongNotes(l);
+      l.songIds.push(songId);
+      l.songNotes.push('');
+
+      await put('lists',l);
+      overlay.remove();
+      await refresh();
     };
 
-    await put('lists',l);
-    await refresh();
-    toast('Song added');
-    return;
+    listArea.append(row);
   }
 
-  let choice=lists.length===1
-    ?0
-    :Number(prompt(
-      'Add to which setlist? Enter a number:\n'+
-      lists.map((l,i)=>(i+1)+'. '+l.name).join('\n'),
-      '1'
-    ))-1;
+  if(!lists.length){
+    const empty=document.createElement('div');
+    empty.textContent='No setlists available. Create a setlist first.';
+    empty.style.padding='16px';
+    listArea.append(empty);
+  }
 
-  if(!Number.isInteger(choice)||!lists[choice])return;
+  footer.append(cancel);
 
-  const l=lists[choice];
-  ensureSongNotes(l);
-  l.songIds.push(songId);
-  l.songNotes.push('');
-  l.updated=Date.now();
+  dialog.append(
+    heading,
+    songTitle,
+    instruction,
+    listArea,
+    footer
+  );
 
-  await put('lists',l);
-  await refresh();
-  toast('Added to '+l.name);
+  overlay.append(dialog);
+
+  overlay.onclick=(event)=>{
+    if(event.target===overlay){
+      overlay.remove();
+    }
+  };
+
+  document.body.append(overlay);
 }
+
 
 const expandedLists = new Set();
 
@@ -406,6 +504,7 @@ async function moveSetlist(id,direction){
 
   await refresh();
 }
+
 
 
 function renderLists(){
@@ -582,19 +681,155 @@ function renderLists(){
 
       panel.append(entries);
 
+      // Add songs using a scrollable selection window
       const add=document.createElement('button');
       add.textContent='＋ Add songs from library';
-      add.onclick=()=>{
-        const choices=songs.map((s,i)=>(i+1)+'. '+s.title).join('\n');
-        const n=prompt('Enter song number to add:\n'+choices);
-        const idx=Number(n)-1;
 
-        if(Number.isInteger(idx)&&songs[idx]){
-          ensureSongNotes(l);
-          l.songIds.push(songs[idx].id);
-          l.songNotes.push('');
-          put('lists',l).then(refresh);
+      add.onclick=()=>{
+        const selected=new Set();
+
+        // Full-screen overlay
+        const overlay=document.createElement('div');
+        overlay.style.cssText=`
+          position:fixed;
+          inset:0;
+          z-index:1000;
+          background:rgba(0,0,0,.75);
+          display:flex;
+          align-items:center;
+          justify-content:center;
+          padding:16px;
+          box-sizing:border-box;
+        `;
+
+        // Selection window
+        const dialog=document.createElement('div');
+        dialog.style.cssText=`
+          background:var(--panel,#202830);
+          color:var(--text,#ffffff);
+          width:100%;
+          max-width:550px;
+          max-height:85vh;
+          display:flex;
+          flex-direction:column;
+          border-radius:12px;
+          padding:16px;
+          box-sizing:border-box;
+          gap:12px;
+        `;
+
+        const heading=document.createElement('strong');
+        heading.textContent='Add Songs to '+l.name;
+        heading.style.fontSize='18px';
+
+        const instruction=document.createElement('div');
+        instruction.textContent='Tap the songs you want to add.';
+        instruction.className='small muted';
+
+        const songList=document.createElement('div');
+        songList.style.cssText=`
+          overflow-y:auto;
+          flex:1;
+          min-height:0;
+          max-height:55vh;
+          border:1px solid var(--border,#444);
+          border-radius:8px;
+        `;
+
+        const footer=document.createElement('div');
+        footer.style.cssText=`
+          display:flex;
+          gap:10px;
+          justify-content:flex-end;
+          flex-wrap:wrap;
+        `;
+
+        const cancel=document.createElement('button');
+        cancel.textContent='Cancel';
+        cancel.onclick=()=>overlay.remove();
+
+        const addSelected=document.createElement('button');
+        addSelected.className='primary';
+        addSelected.disabled=true;
+
+        function updateAddButton(){
+          const n=selected.size;
+          addSelected.textContent='Add Selected Songs ('+n+')';
+          addSelected.disabled=n===0;
         }
+
+        // Create a selectable row for every library song
+        songs.forEach((s,index)=>{
+          const row=document.createElement('label');
+          row.style.cssText=`
+            display:flex;
+            align-items:center;
+            gap:12px;
+            padding:11px 10px;
+            border-bottom:1px solid var(--border,#444);
+            cursor:pointer;
+            min-height:24px;
+          `;
+
+          const checkbox=document.createElement('input');
+          checkbox.type='checkbox';
+          checkbox.style.cssText=`
+            width:20px;
+            height:20px;
+            flex-shrink:0;
+          `;
+
+          const songTitle=document.createElement('span');
+          songTitle.textContent=(index+1)+'. '+s.title;
+          songTitle.style.flex='1';
+
+          checkbox.onchange=()=>{
+            if(checkbox.checked){
+              selected.add(s.id);
+            }else{
+              selected.delete(s.id);
+            }
+            updateAddButton();
+          };
+
+          row.append(checkbox,songTitle);
+          songList.append(row);
+        });
+
+        addSelected.onclick=async()=>{
+          if(!selected.size)return;
+
+          ensureSongNotes(l);
+
+          for(const sid of selected){
+            l.songIds.push(sid);
+            l.songNotes.push('');
+          }
+
+          await put('lists',l);
+          overlay.remove();
+          await refresh();
+        };
+
+        footer.append(cancel,addSelected);
+
+        dialog.append(
+          heading,
+          instruction,
+          songList,
+          footer
+        );
+
+        overlay.append(dialog);
+
+        // Tapping outside the window closes it
+        overlay.onclick=(event)=>{
+          if(event.target===overlay){
+            overlay.remove();
+          }
+        };
+
+        document.body.append(overlay);
       };
 
       panel.append(add);
@@ -603,6 +838,7 @@ function renderLists(){
     root.append(panel);
   }
 }
+
 
 
 
